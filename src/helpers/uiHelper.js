@@ -9,10 +9,13 @@
  * @property {number} height
  */
 
+import ActionStatusBar from "./UI/ActionStatusBar.js";
+
 export default (options) => {
 
     const Helper = {
         options: options,
+        actionStatusBar: null,
     };
 
     /**
@@ -20,6 +23,7 @@ export default (options) => {
      */
     Helper.setup = () => {
         Helper.options = options;
+        Helper.actionStatusBar = new ActionStatusBar(options.core);
         return Helper
     };
 

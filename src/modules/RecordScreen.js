@@ -40,15 +40,23 @@ export default () => {
      * Initialize FFmpeg instance
      */
     RecordScreen.initializeFFmpeg = async () => {
-        if (!RecordScreen.ffmpeg) {
-            const ffmpegModule = await import('@ffmpeg/ffmpeg');
-            const { FFmpeg } = ffmpegModule;
-            RecordScreen.ffmpeg = new FFmpeg({ log: true });
-        }
+        try {
+            if (!RecordScreen.ffmpeg) {
+                const ffmpegModule = await import('@ffmpeg/ffmpeg');
+                const { FFmpeg } = ffmpegModule;
+                RecordScreen.ffmpeg = new FFmpeg({ log: true });
+            }
 
-        if (!RecordScreen.isFFmpegLoaded) {
-            await RecordScreen.ffmpeg.load();
-            RecordScreen.isFFmpegLoaded = true;
+            if (!RecordScreen.isFFmpegLoaded) {
+                await RecordScreen.ffmpeg.load();
+                RecordScreen.isFFmpegLoaded = true;
+            }
+        } catch(error) {
+            if (RecordScreen.parent.configs.debug) {
+                console.log(error);
+            }
+
+            return false;
         }
     };
 

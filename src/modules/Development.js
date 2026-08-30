@@ -31,7 +31,7 @@ export default (webrtc) => {
       'getConfigs': () => ({ ...webrtc.configs }),
       'getPeerJsId': () => webrtc.peerJsId || null,
       'getSocket': () => webrtc.socket,
-      'getConnections': () => ({ ...webrtc.People?.getConnections?.bind(webrtc.People) }),
+      'getConnections': () => develop._getConnections(),
       'emit': webrtc.emit?.bind(webrtc),
       'notify': webrtc.notify?.bind(webrtc),
       'leftRoom': webrtc.Room?.left?.bind(webrtc.Room),
@@ -70,6 +70,32 @@ export default (webrtc) => {
     } else {
       return webrtc.axios.getInstance();
     }
+  }
+
+  develop._getConnections = () => {
+    const connections = webrtc.People.getConnections();
+
+    const _connections = connections.map(item => ({
+      peerJsId: item.peerJsId,
+      camMute: item.camMute,
+      micMute: item.micMute,
+      share: item.share,
+      record: item.record,
+      name: item.name,
+      isCreator: item.isCreator
+    }));
+
+    _connections.unshift({
+      peerJsId: webrtc.userSettings.peerJsId,
+      camMute: webrtc.userSettings.camDisable,
+      micMute: webrtc.userSettings.micDisable,
+      share: webrtc.userSettings.share,
+      record: webrtc.userSettings.record,
+      name: webrtc.userSettings.name,
+      isCreator: webrtc.userSettings.isCreator
+    });
+
+    return _connections;
   }
 
   return develop.initial();

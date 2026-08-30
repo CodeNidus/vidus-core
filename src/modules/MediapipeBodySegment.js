@@ -4,15 +4,23 @@ export default () => {
   const body = {};
 
   body.initial = async (configs) => {
-    const model = BodySegmentation.SupportedModels.MediaPipeSelfieSegmentation;
+    try {
+      const model = BodySegmentation.SupportedModels.MediaPipeSelfieSegmentation;
 
-    const segmenterConfig = {
-      runtime: 'mediapipe',
-      solutionPath: configs.mediapipe.models.bodySegmentation,
-      modelType: 'general'
+      const segmenterConfig = {
+        runtime: 'mediapipe',
+        solutionPath: configs.mediapipe.models.bodySegmentation,
+        modelType: 'general'
+      }
+
+      return await BodySegmentation.createSegmenter(model, segmenterConfig);
+    } catch(error) {
+      if (configs.debug) {
+        console.log(error);
+      }
+
+      return false;
     }
-
-    return await BodySegmentation.createSegmenter(model, segmenterConfig);
   };
 
   body.blur = async (bodySegmenter, canvas) => {

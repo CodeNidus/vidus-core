@@ -273,17 +273,20 @@ export default () => {
 
       await flipVideoImage(Media.canvas);
 
-      if (Media.bodySegmenter.blur > 0) {
+      if (Media.bodySegmenter.segmenter && Media.bodySegmenter.blur > 0) {
         await bodySegmentation.blur(Media.bodySegmenter, Media.canvas);
       }
 
-      const faceDetectorCallbacks = Media.faceDetector.callbacks.filter(cb => cb.enable);
 
-      if (faceDetectorCallbacks.length > 0) {
-        await faceDetection.detect(Media.faceDetector, Media.canvas);
+        const faceDetectorCallbacks = Media.faceDetector.callbacks.filter(cb => cb.enable);
 
-        if (Media.faceDetector.positions?.length > 0) {
-          const faceBox = Media.faceDetector.positions[0].box;
+        if (faceDetectorCallbacks.length > 0) {
+
+          if (Media.faceDetector.detector) {
+            await faceDetection.detect(Media.faceDetector, Media.canvas);
+          }
+
+          const faceBox = (Media.faceDetector.positions?.length > 0)? Media.faceDetector.positions[0].box : faceDetection.getNullBox();
 
           faceDetectorCallbacks.forEach(cb => {
             try {
@@ -293,7 +296,6 @@ export default () => {
             }
           });
         }
-      }
     } catch (error) {
       console.error('[Media.processOnMedia] Processing error:', error);
     } finally {
