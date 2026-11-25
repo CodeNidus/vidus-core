@@ -4,6 +4,7 @@
  * @property {string} username - The username associated with the token
  * @property {string} token - The authentication token
  * @property {number} expired - Token expiration timestamp
+ * @property {Object} [abilities] - Feature abilities map
  */
 
 export default (options) => {
@@ -15,35 +16,78 @@ export default (options) => {
             expired: null,
             abilities: {},
         },
-        storageName: 'codenidus.vidus.user.token',
+
+        _pendingRequest: null,
     };
 
     /**
      * Initializes the helper instance with provided options
      */
     Helper.setup = () => {
-        try {
-            const data = localStorage.getItem(Helper.storageName);
-
-            if (data) {
-                Helper.webrtcToken = JSON.parse(data);
-            }
-        } catch (error) {
-            console.warn('Failed to parse stored token:', error.message);
-        }
-
         return Helper;
     };
 
     /**
-     * Retrieves a valid token, generating a new one if necessary
+     * Decodes user token payload (base64url-encoded JSON).
+     * @param {string} token
+     * @returns {Object|null}
+     */
+    Helper.decodeJwtPayload = (token) => {
+        if (typeof token !== 'string') return null;
+
+        const parts = token.split('.');
+        if (parts.length !== 3) return null;
+
+        try {
+            let base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+            while (base64.length % 4 !== 0) base64 += '=';
+
+            const binary = atob(base64);
+
+            // Reinterpret bytes as UTF-8
+            const json = decodeURIComponent(
+                binary.split('').map(c =>
+                    '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)
+                ).join('')
+            );
+
+            return JSON.parse(json);
+        } catch (e) {
+            return null;
+        }
+    };
+
+    /**
+     * Extracts the expiry timestamp
+     * @param {string} token
+     * @returns {number|null}
+     */
+    Helper.getTokenExpiry = (token) => {
+        const payload = Helper.decodeJwtPayload(token);
+        if (!payload || typeof payload.exp !== 'number') return null;
+        return payload.exp * 1000;
+    };
+
+    /**
+     * Check user token is a valid, non-expired.
+     * @returns {boolean}
+     */
+    Helper.isTokenValid = () => {
+        const { token, expired } = Helper.webrtcToken;
+        if (!token) return false;
+        return typeof expired === 'number' && expired > Date.now();
+    };
+
+    /**
+     * Retrieves a valid token, fetching a new one from the backend if
+     * the token is missing or expired.
      * @param {Function} [next] - Callback function to receive the token
      * @param {Function} [error] - Error handler callback
      * @returns {Promise<string|void>} The token if no callback provided
      */
     Helper.getToken = async (next, error) => {
         try {
-            if (!Helper.webrtcToken.token || Helper.webrtcToken.expired < Date.now()) {
+            if (!Helper.isTokenValid()) {
                 await Helper.reGenerateToken();
             }
 
@@ -73,7 +117,7 @@ export default (options) => {
      */
     Helper.forceGenerateToken = async (next, error = (e) => console.log(e)) => {
         try {
-            await Helper.reGenerateToken();
+            await Helper.reGenerateToken({ force: true });
 
             if (typeof next === 'function') {
                 return next(Helper.webrtcToken.token);
@@ -99,39 +143,51 @@ export default (options) => {
      * @returns {Promise<boolean>} True if token was successfully regenerated
      * @throws {Error} If token regeneration fails
      */
-    Helper.reGenerateToken = async () => {
-        try {
-            const requestOverride = options.overrides?.value?.helper?.userToken?.request || null;
-            const baseUrl = requestOverride? '/' : options.configs.authorization.url;
-            const apiClient = options.axios.getInstance(baseUrl);
+    Helper.reGenerateToken = async (opt = {}) => {
+        if (Helper._pendingRequest && !opt.force) {
+            return Helper._pendingRequest;
+        }
 
-            if (requestOverride) {
-                const response = await requestOverride(apiClient, options.configs);
-                await Helper.setToken(response);
+        Helper._pendingRequest = (async () => {
+            try {
+                const requestOverride = options.overrides?.value?.helper?.userToken?.request || null;
+                const baseUrl = requestOverride? '/' : options.configs.authorization.base_url;
+                const apiClient = options.axios.getInstance(baseUrl);
 
-                return true;
-            } else {
-                const token = localStorage.getItem(options.configs.authorization.token) || '';
+                let responseData;
 
-                if(token === '') {
-                    console.log('It seems that your authorization token is not stored in local storage.')
+                if (requestOverride) {
+                    responseData = await requestOverride(apiClient, options.configs);
+                } else {
+                    const authToken = options.configs.authorization.tokenProvider();
+
+                    if (!authToken && options.configs.debug) {
+                        console.log('No auth token found; the backend request will be unauthenticated.');
+                    }
+
+                    const authHeader = options.configs.authorization.headerBuilder
+                        ? options.configs.authorization.headerBuilder(authToken)
+                        : `Bearer ${authToken}`;
+
+                    const response = await apiClient({
+                        method: 'get',
+                        url: options.configs.authorization.token_retrieve_url,
+                        headers: { Authorization: authHeader }
+                    });
+
+                    responseData = options.configs.authorization.response_parser
+                        ? options.configs.authorization.response_parser(response.data)
+                        : response.data;
                 }
 
-                const response = await apiClient({
-                    method: 'get',
-                    url: options.configs.api_token_url,
-                    headers: {
-                        Authorization: `Bearer ${token}`
-                    }
-                });
-
-                await Helper.setToken(response.data.data);
-
+                await Helper.setToken(responseData);
                 return true;
+            } finally {
+                Helper._pendingRequest = null;
             }
-        } catch(error) {
-            throw error;
-        }
+        })();
+
+        return Helper._pendingRequest;
     };
 
     /**
@@ -144,12 +200,6 @@ export default (options) => {
             expired: null,
             abilities: {},
         };
-
-        try {
-            localStorage.removeItem(Helper.storageName);
-        } catch (error) {
-            console.warn('Failed to remove token from storage:', error.message);
-        }
     };
 
     /**
@@ -161,14 +211,8 @@ export default (options) => {
         Helper.webrtcToken = {
             username: tokenData.username,
             token: tokenData.token,
-            expired: Date.now() + (12 * 60 * 60 * 1000),
+            expired: Helper.getTokenExpiry(tokenData.token),
             abilities: tokenData.abilities
-        }
-
-        try {
-            localStorage.setItem(Helper.storageName, JSON.stringify(Helper.webrtcToken));
-        } catch (error) {
-            console.warn('Failed to store token in localStorage:', error.message);
         }
 
         return true;

@@ -1,6 +1,5 @@
 export default {
   debug: false,
-  api_token_url: '/api/vidus/userToken',
   webrtc_url: 'https://api.vidus.app',
   webrtc_connection: 'api.vidus.app',
   peer_secure: true,
@@ -18,8 +17,11 @@ export default {
     headers: {}
   },
   authorization: {
-    url: '/',
-    storage_token: 'codenidus.vidus.package.token',
+    base_url: '/',
+    token_retrieve_url: '/api/vidus/userToken',
+    tokenProvider: () => localStorage.getItem('codenidus.vidus.package.token') || '',
+    headerBuilder: (t) => `Bearer ${t}`,
+    response_parser: (data) => data.data,
   },
   aws: {
     bucket_name: 'video-conference-bucket-a',
