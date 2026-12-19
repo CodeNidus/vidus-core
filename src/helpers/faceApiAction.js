@@ -159,7 +159,7 @@ export default (options) => {
     /**
      * Retrieves custom images from the bucket for a specific room
      * @param {string} roomId - The ID of the room to fetch images for
-     * @returns {Promise<boolean>} Resolves to true when operation completes
+     * @returns {Promise<boolean>} true when custom images were loaded, false when the request failed
      */
     Helper.getImagesFromBucket = async (roomId) => {
         try {
@@ -179,7 +179,10 @@ export default (options) => {
 
             return true;
         } catch(error) {
-            throw error;
+            // Custom images are optional: callers do not await this, so rethrowing
+            // caused an unhandled rejection. Keep the default images instead.
+            console.error('Failed to load custom images from bucket:', error);
+            return false;
         }
     };
 
