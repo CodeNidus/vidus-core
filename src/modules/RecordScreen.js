@@ -3,6 +3,8 @@
  * RecordScreen module for capturing and processing screen recordings with audio mixing.
  */
 
+import recordFormat from './recordFormat.js';
+
 export default () => {
 
     const RecordScreen = {
@@ -28,36 +30,12 @@ export default () => {
     RecordScreen.initial = (parent) => {
         RecordScreen.parent = parent;
         RecordScreen.recorder = null;
-        RecordScreen.initializeFFmpeg();
+        recordFormat.load(RecordScreen);
         RecordScreen.listenToEvents();
 
         parent.on('peerJsData', 'recordScreen', RecordScreen.setStatus);
 
         return RecordScreen;
-    };
-
-    /**
-     * Initialize FFmpeg instance
-     */
-    RecordScreen.initializeFFmpeg = async () => {
-        try {
-            if (!RecordScreen.ffmpeg) {
-                const ffmpegModule = await import('@ffmpeg/ffmpeg');
-                const { FFmpeg } = ffmpegModule;
-                RecordScreen.ffmpeg = new FFmpeg({ log: true });
-            }
-
-            if (!RecordScreen.isFFmpegLoaded) {
-                await RecordScreen.ffmpeg.load();
-                RecordScreen.isFFmpegLoaded = true;
-            }
-        } catch(error) {
-            if (RecordScreen.parent.configs.debug) {
-                console.log(error);
-            }
-
-            return false;
-        }
     };
 
     /**
@@ -115,7 +93,7 @@ export default () => {
             };
 
             const options = {
-                mimeType: 'video/webm;codecs=h264,opus',
+                mimeType: recordFormat.mimeType,
                 videoBitsPerSecond: 2500000 // 2.5Mbps
             };
 
@@ -133,7 +111,7 @@ export default () => {
 
                 const processedData = await RecordScreen.processRecordedVideo();
 
-                RecordScreen.saveData(processedData, `recording_${new Date().toISOString()}.mp4`);
+                RecordScreen.saveData(processedData, `recording_${new Date().toISOString()}.${recordFormat.extension}`);
                 RecordScreen.eventTrigger(false, true);
                 RecordScreen.cleanup();
             };
@@ -199,33 +177,13 @@ export default () => {
     };
 
     /**
-     * Process recorded video with FFmpeg
-     * @returns {Promise<Blob>} Processed video blob
+     * Turn the recorded chunks into the file to save
+     * @returns {Promise<Blob>} Video blob
      */
     RecordScreen.processRecordedVideo = async () => {
         const recordedBlob = new Blob(RecordScreen.recordedChunks, { type: 'video/webm' });
 
-        if (!RecordScreen.ffmpeg || !RecordScreen.isFFmpegLoaded) {
-            console.error('FFmpeg not initialized');
-            return recordedBlob;
-        }
-
-        const arrayBuffer = await recordedBlob.arrayBuffer();
-        const uint8Array = new Uint8Array(arrayBuffer);
-
-        RecordScreen.ffmpeg.writeFile('input.webm', uint8Array);
-
-        await RecordScreen.ffmpeg.exec([
-            '-i', 'input.webm',
-            '-c:v', 'copy',
-            '-c:a', 'aac',
-            '-movflags', 'faststart',
-            'output.mp4'
-        ]);
-
-        const data = await RecordScreen.ffmpeg.readFile('output.mp4');
-
-        return new Blob([data.buffer], { type: 'video/mp4' });
+        return recordFormat.convert(RecordScreen, recordedBlob);
     };
 
     /**
@@ -265,10 +223,7 @@ export default () => {
             RecordScreen._audioContext = null;
         }
 
-        if (RecordScreen.ffmpeg && RecordScreen.isFFmpegLoaded) {
-            RecordScreen.ffmpeg.deleteFile('input.webm');
-            RecordScreen.ffmpeg.deleteFile('output.mp4');
-        }
+        recordFormat.cleanup(RecordScreen);
     };
 
 

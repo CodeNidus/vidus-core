@@ -1,6 +1,6 @@
 {
   "name": "vidus-core",
-  "version": "1.1.3",
+  "version": "1.1.4",
   "description": "Vidus video conference core package",
   "license": "ISC",
   "author": "Code Nidus",
@@ -11,6 +11,10 @@
     ".": {
       "import": "./dist/index.js",
       "require": "./dist/index.cjs"
+    },
+    "./webm": {
+      "import": "./dist/webm.js",
+      "require": "./dist/webm.cjs"
     }
   },
   "files": [
@@ -18,8 +22,8 @@
   ],
   "sideEffects": false,
   "scripts": {
-    "build": "tsup src/index.js --format esm,cjs --external @tensorflow/*,@mediapipe/*,@ffmpeg/*,axios,peerjs,socket.io-client",
-    "dev": "tsup src/index.js --watch --format esm,cjs --external @tensorflow/*,@mediapipe/*,@ffmpeg/*,axios,peerjs,socket.io-client",
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsup",
+    "dev": "tsup --watch",
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
@@ -42,7 +46,7 @@
   },
   "devDependencies": {
     "tsup": "^8.2.4",
-	"typescript": "^7.0.2"
+    "typescript": "^7.0.2"
   },
   "keywords": [
     "video",
